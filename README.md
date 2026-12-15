@@ -3,6 +3,13 @@
 
 
 UTOPIA (Uncertainty-aware Trustworthy Tools for Spatial Omics Predictions in All Scales), a general, model-agnostic framework for quantifying prediction confidence in virtual ST.
+## System Requirements
+
+### Hardware 
+Requires standard servers or workstations with at least 16GB RAM and a GPU with at least 8GB VRAM supporting CUDA library. 
+
+### Software
+We recommend installing the software on Linux systems, including docker containers using Linux kernels or Windows Subsystem for Linux 2 (WSL2). The code requires Python 3.9+ and the specific packages needed are listed in `requirements.txt`.
 
 ## Installation
 
@@ -14,10 +21,12 @@ conda activate utopia
 pip install -r requirements.txt
 pip install -e .
 ```
+The above installation process shall take less than 15 minutes on a standard server with enough internet bandwidth.
+
 The feature extractor is the pathology foundation model
 [UNI](https://huggingface.co/MahmoodLab/UNI). Download `pytorch_model.bin` from
 its page and modify `features.model_dir` in `config.yaml` to be the folder 
-that contains `pytorch_model.bin`.
+that contains `pytorch_model.bin`. 
 
 
 ## Quick start
@@ -32,6 +41,7 @@ utopia run   config.yaml            # run UTOPIA
 utopia view  UTOPIA_output          # build interactive html pages for the results
 ```
 
+The demo dataset takes less than 1 hour to run. 
 
 
 ## Output structure
