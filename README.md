@@ -1,6 +1,8 @@
 
 <h1> Multiscale confidence quantification for virtual spatial transcriptomics with <img src="assets/logo.png" alt="Logo" width="120" align="absmiddle"></h1>
 
+[![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?logo=python&logoColor=white&style=flat)](https://www.python.org/)
+[![License](https://img.shields.io/badge/License-Penn-blue?style=flat)](LICENSE)
 
 UTOPIA (Uncertainty-aware Trustworthy Tools for Spatial Omics Predictions in All Scales), a general, model-agnostic framework for quantifying prediction confidence in virtual ST.
 ## System Requirements
