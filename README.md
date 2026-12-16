@@ -46,7 +46,7 @@ The demo dataset takes less than 1 hour to run.
 
 ## Output structure
 
-Everything is written to the `UTOPIA_output` folder named in `config.yaml`.
+Everything is written to the `UTOPIA_output` folder named in `config.yaml`. For detailed output structure with documentaions on all output files, see [here](docs/output.md).
 
 ```
 UTOPIA_output/
