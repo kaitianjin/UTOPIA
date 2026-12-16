@@ -9,7 +9,7 @@ UTOPIA (Uncertainty-aware Trustworthy Tools for Spatial Omics Predictions in All
 Requires standard servers or workstations with at least 16GB RAM and a GPU with at least 8GB VRAM supporting CUDA library. 
 
 ### Software
-We recommend installing the software on Linux systems, including docker containers using Linux kernels or Windows Subsystem for Linux 2 (WSL2). The code requires Python 3.9+ and the specific packages needed are listed in `requirements.txt`.
+We recommend installing the software on Linux systems, including docker containers using Linux kernels or Windows Subsystem for Linux 2 (WSL2). The code requires Python 3.8+ and the specific packages needed are listed in `requirements.txt`.
 
 ## Installation
 
