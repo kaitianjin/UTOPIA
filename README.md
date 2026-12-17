@@ -43,7 +43,7 @@ utopia run   config.yaml            # run UTOPIA
 utopia view  UTOPIA_output          # build interactive html pages for the results
 ```
 
-The demo dataset takes less than 1 hour to run. 
+The demo dataset for gastric TLS takes 1-2 hours to run. 
 
 
 ## Output structure
