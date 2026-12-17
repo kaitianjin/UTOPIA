@@ -79,7 +79,7 @@ with others without asking them to install UTOPIA.
 ![interactive webpage](assets/demo_interactive_webpage.jpg)
 ## Input structure
 
-Use the demo dataset as an illustration. 
+Use the demo dataset as an illustration. See the full documentation [here](docs/input.md).
 
 ```
 demo_gastric_TLS/
@@ -89,12 +89,11 @@ demo_gastric_TLS/
     └── <sample>/
         ├── he.jpg               # H&E image (.png, .tif, .svs, .btf, .ome.tif)
         └── genes/
-            ├── positions.npy    # (N, 2) pixel coordinates in (row,column) of the top-left corner of the N superpixels
+            ├── positions.npy    # (N, 2) pixel coordinates in (row,column) of the top-left corner of the N pixels or superpixels
             ├── expression.npy   # (N, G) transcript counts for G genes
             └── gene_names.json  # the G gene names, in column order
 ```
 
-By default, one superpixel is 8 um. Each row `(x,y)` in `positions.npy` is the top-left corner for the superpixels. If the resolution of `he.jpg` is 0.5 um/px, the superpixel include all pixels in the rectangle defined by four corners `(x,y)`, `(x+15,y)`, `(x,y+15)`, `(x+15,y+15)`. If the resolution of `he.jpg` is 0.25 um/px, these four corners are then `(x,y)`, `(x+31,y)`, `(x,y+31)`, `(x+31,y+31)`. Each row in `expression.npy` contains the transcript counts for G genes in the above superpixel. 
 
 
 ## The basic setting for `config.yaml`
