@@ -1,7 +1,8 @@
 
 <h1> Multiscale confidence quantification for virtual spatial transcriptomics with <img src="assets/logo.png" alt="Logo" width="120" align="absmiddle"></h1>
 
-[![Version](https://img.shields.io/badge/UTOPIA-v0.2.0--alpha0-brightgreen?style=flat)](https://github.com/kaitianjin/UTOPIA)
+[![Version](https://img.shields.io/badge/UTOPIA-v0.2.0--alpha.0-brightgreen?style=flat)](https://github.com/kaitianjin/UTOPIA/releases/tag/v0.2.0-alpha.0)
+[![GitHub last commit](https://img.shields.io/github/last-commit/kaitianjin/UTOPIA?style=flat)](https://github.com/kaitianjin/UTOPIA/commit/main)
 [![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?logo=python&logoColor=white&style=flat)](https://www.python.org/)
 [![License](https://img.shields.io/badge/License-Penn-blue?style=flat)](LICENSE)
 
