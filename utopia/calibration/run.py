@@ -9,14 +9,14 @@ from __future__ import annotations
 
 import shutil
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
 from ..config import Config
-from ..coordinates import load_positions
-from ..geometry import Geometry, gather_units, limited_to_positions, positions_to_rows
+from ..coordinates import RowGroups, load_row_groups
+from ..geometry import Geometry, gather_units, limited_to_positions
 from ..io import (
     UNIT_ARRAYS,
     TargetStore,
@@ -45,10 +45,14 @@ class UnitTable:
 
     sample_index: np.ndarray  # (N,) sample id per unit, non-decreasing
     positions: np.ndarray  # (N, 2) scale-1 superpixel position per unit
-    value_rows: np.ndarray  # (N,) row in the sample's input value array, -1 if not listed there
+    # (N,) index of the unit's superpixel in its sample's ``groups``, -1 if its positions.npy does
+    # not list the superpixel.
+    value_rows: np.ndarray
     # (N,) whether ground truth exists for the unit. Genes: always, since a unit that is not
     # listed holds zero counts. Cell types: only where the unit is listed (annotated).
     evaluable: np.ndarray
+    # Sample name -> the input rows of that sample's positions.npy, grouped by superpixel.
+    groups: dict[str, RowGroups] = field(default_factory=dict)
 
     def __len__(self) -> int:
         """Number of units in the table."""
@@ -123,20 +127,21 @@ def _build_table(
     """
     sample_index, positions = gather_units(geometries, role, modality if restrict else None)
     value_rows = np.full(len(positions), -1, dtype=np.int64)
+    groups: dict[str, RowGroups] = {}
     for index, geometry in enumerate(geometries):
         rows = np.flatnonzero(sample_index == index)
         if len(rows) == 0:
             continue
         directory = _input_dir(config, geometry.name, modality)
-        source = load_positions(directory, config, geometry.name)
-        lookup = positions_to_rows(source, geometry.lattice_shape)
+        groups[geometry.name] = load_row_groups(directory, config, geometry.name)
+        lookup = groups[geometry.name].lookup(geometry.lattice_shape)
         value_rows[rows] = lookup[positions[rows, 0], positions[rows, 1]]
 
     if limited_to_positions(modality):
         evaluable = value_rows >= 0
     else:
         evaluable = np.ones(len(positions), dtype=bool)
-    return UnitTable(sample_index, positions, value_rows, evaluable)
+    return UnitTable(sample_index, positions, value_rows, evaluable, groups)
 
 
 def _gather_features(
@@ -169,25 +174,23 @@ def _gather_counts(
 ) -> np.memmap:
     """Copy the raw gene counts of a unit table into a ``(units, n_genes)`` uint16 scratch array.
 
-    Units that ``genes/positions.npy`` does not list hold zero counts; ``columns`` selects the
-    predicted genes.
+    Units that ``genes/positions.npy`` does not list hold zero counts, and a unit that several
+    of its rows fall in holds their summed counts; ``columns`` selects the predicted genes.
     """
     out = create_memmap(path, (len(table), n_genes), np.uint16)
     for geometry, span in table.spans_by_sample(geometries):
         expression = np.load(
             _input_dir(config, geometry.name, "gene") / "expression.npy", mmap_mode="r"
         )
+        groups = table.groups[geometry.name]
         for start in range(span.start, span.stop, UNIT_BLOCK):
             stop = min(start + UNIT_BLOCK, span.stop)
             rows = table.value_rows[start:stop]
             usable = rows >= 0
             block = np.zeros((stop - start, n_genes), dtype=np.uint16)
-            if columns is None:
-                block[usable] = expression[rows[usable]]
-            else:
-                # ``np.ix_`` selects the wanted columns during the read, so no
-                # temporary holding every gene is built for the block.
-                block[usable] = expression[np.ix_(rows[usable], columns)]
+            # The wanted columns are selected during the read, so no temporary holding every
+            # gene is built for the block.
+            block[usable] = groups.sum_rows(expression, rows[usable], columns, dtype=np.uint16)
             out[start:stop] = block
     out.flush()
     return out
@@ -276,6 +279,8 @@ def training_inputs(
         targets = create_memmap(scratch / "train_y.npy", (len(table),), np.int64)
         for geometry, span in table.spans_by_sample(geometries):
             labels = np.load(_input_dir(config, geometry.name, "cell_type") / "labels.npy")
+            # One label per listed superpixel: the most frequent among its input rows.
+            labels = table.groups[geometry.name].most_frequent(labels)
             targets[span] = labels[table.value_rows[span]]
         targets.flush()
         hyper = {
@@ -630,6 +635,7 @@ def _write_ground_truth(
         labels = np.full(len(table), -1, dtype=np.int16)
         for geometry, span in table.spans_by_sample(geometries):
             source = np.load(_input_dir(config, geometry.name, "cell_type") / "labels.npy")
+            source = table.groups[geometry.name].most_frequent(source)
             rows = table.value_rows[span]
             usable = rows >= 0
             labels[np.arange(span.start, span.stop)[usable]] = source[rows[usable]]

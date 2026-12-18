@@ -5,6 +5,8 @@ so one 16 x 16 pixel superpixel covers the physical size the user asked for, and
 multiples of 224 pixels so the feature extractor's patch grid tiles it exactly. Positions and ROIs
 given in raw H&E pixels (``coordinate_type: raw_pixel``) are converted to superpixels here;
 everything written to the workspace (image, tissue mask, ``geometry.npz``) is in superpixels.
+Raw-pixel positions may name several pixels of one superpixel; the later stages combine their
+measurements (see :class:`utopia.coordinates.RowGroups`).
 """
 
 from __future__ import annotations
@@ -18,10 +20,9 @@ import numpy as np
 
 from .config import SUPERPIXEL, Config, RoiSpec
 from .coordinates import (
-    count_shared_superpixels,
+    count_repeated_rows,
     load_positions,
     raw_pixel_roi_to_superpixel,
-    raw_pixels_per_superpixel,
 )
 from .geometry import Geometry, Roi, limited_to_positions, positions_to_mask
 from .histosweep import tissue_mask as compute_tissue_mask
@@ -81,7 +82,7 @@ def _measured_mask(
 ) -> np.ndarray:
     """Build the mask of the superpixels one modality's positions file lists.
 
-    Raises if a position is off the lattice, or if two positions are the same superpixel.
+    Raises if a position is off the lattice, or if the file lists one position twice.
     """
     positions = load_positions(directory, config, sample)
     out_of_bounds = _outside_lattice(positions, lattice_shape)
@@ -91,12 +92,9 @@ def _measured_mask(
             f"{len(positions)} positions fall outside the {lattice_shape} superpixel lattice; "
             f"{_expected_positions(config, sample)}"
         )
-    n_shared = count_shared_superpixels(positions)
-    if n_shared:
-        raise ValueError(
-            f"sample '{sample}', modality '{modality}': "
-            f"{_shared_superpixel_message(config, n_shared, sample)}"
-        )
+    combined = _combined_rows_message(modality, positions)
+    if combined:
+        print(f"[preprocess]   {combined}")
     return positions_to_mask(positions, lattice_shape)
 
 
@@ -114,22 +112,22 @@ def _expected_positions(config: Config, sample: str) -> str:
     )
 
 
-def _shared_superpixel_message(config: Config, n_shared: int, sample: str) -> str:
-    """Explain that ``n_shared`` positions repeat a superpixel another position already names."""
-    message = (
-        f"{n_shared} position(s) name a superpixel that another position already names; each "
-        "superpixel can carry one measurement"
+def _combined_rows_message(modality: str, positions: np.ndarray) -> str:
+    """Say how rows of a ``positions.npy`` that share a superpixel are combined; empty if none do.
+
+    ``positions`` are the file's rows as superpixels, one per input row.
+    """
+    n_shared = count_repeated_rows(positions)
+    if not n_shared:
+        return ""
+    if limited_to_positions(modality):
+        how = "the most frequent label is taken"
+    else:
+        how = "counts are summed"
+    return (
+        f"{modality}: the {len(positions)} rows of positions.npy fall into "
+        f"{len(positions) - n_shared} superpixels; within a superpixel {how}"
     )
-    if config.coordinate_type == "raw_pixel":
-        pixel_size_raw = config.sample_pixel_size_raw(sample)
-        per_superpixel = raw_pixels_per_superpixel(pixel_size_raw, config.superpixel_size)
-        message += (
-            f". One superpixel spans {per_superpixel:g} raw pixels "
-            f"(superpixel_size={config.superpixel_size:g} um / pixel_size_raw="
-            f"{pixel_size_raw:g} um), so the measurements must be binned to "
-            f"{config.superpixel_size:g} um before they are given to UTOPIA"
-        )
-    return message
 
 
 def roi_in_superpixels(config: Config, roi: RoiSpec, sample: str) -> Roi:
@@ -318,6 +316,8 @@ def check(config: Config) -> None:
     """
     workspace = Workspace(config)
     problems = []
+    # What the user is told when a sample's rows share superpixels and are combined.
+    notes = []
 
     if not config.targets_path.exists():
         problems.append(f"missing target list: {config.targets_path}")
@@ -355,12 +355,9 @@ def check(config: Config) -> None:
                 problems.append(
                     f"sample '{sample.name}': {positions_path} holds negative coordinates"
                 )
-            n_shared = count_shared_superpixels(positions)
-            if n_shared:
-                problems.append(
-                    f"sample '{sample.name}': {positions_path}: "
-                    f"{_shared_superpixel_message(config, n_shared, sample.name)}"
-                )
+            combined = _combined_rows_message(modality, positions)
+            if combined:
+                notes.append(f"{sample.name}: {combined}")
             if len(values) != len(positions):
                 problems.append(
                     f"sample '{sample.name}': {values_path} has {len(values)} rows but "
@@ -395,6 +392,8 @@ def check(config: Config) -> None:
     if problems:
         raise ValueError("input validation failed:\n  " + "\n  ".join(problems))
     print(f"[check] {len(config.samples)} sample(s) validated for modalities {config.predict}")
+    for note in notes:
+        print(f"[check]   {note}")
     print(
         f"[check] superpixel {config.superpixel_size:g} um: H&E rescaled to "
         f"{config.pixel_size:g} um/pixel; positions and ROIs are read as "

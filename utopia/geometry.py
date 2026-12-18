@@ -141,13 +141,6 @@ def positions_to_mask(positions: np.ndarray, lattice_shape: tuple[int, int]) -> 
     return mask
 
 
-def positions_to_rows(positions: np.ndarray, lattice_shape: tuple[int, int]) -> np.ndarray:
-    """``(R, C)`` lookup holding ``i`` at ``positions[i]`` and ``-1`` everywhere else."""
-    index = np.full(lattice_shape, -1, dtype=np.int32)
-    index[positions[:, 0], positions[:, 1]] = np.arange(len(positions), dtype=np.int32)
-    return index
-
-
 def gather_units(
     geometries: Sequence[Geometry], role: str, modality: str | None = None
 ) -> tuple[np.ndarray, np.ndarray]:

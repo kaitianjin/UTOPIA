@@ -24,8 +24,8 @@ from .aggregate import (
 )
 from .clustering import BACKGROUND
 from .config import CLUSTER_METHODS, MODALITIES, SAMPLING_METHODS, Config
-from .coordinates import load_positions
-from .geometry import Geometry, positions_to_rows
+from .coordinates import RowGroups, load_row_groups
+from .geometry import Geometry
 from .io import (
     TargetStore,
     load_mask,
@@ -429,18 +429,18 @@ class OffTissue:
     The stores hold tissue superpixels only; these supply the rest of a coarse unit's gene count.
     """
 
-    # Per sample: its ``expression.npy`` memory map, gene name -> column, and the input rows of
-    # its kept superpixels.
-    sources: list[tuple[np.ndarray, dict[str, int], np.ndarray]]
+    # Per sample: its ``expression.npy`` memory map, gene name -> column, the input rows grouped
+    # by superpixel, and the index of each kept superpixel in those groups.
+    sources: list[tuple[np.ndarray, dict[str, int], RowGroups, np.ndarray]]
     # Scale -> coarse unit each kept superpixel joins, -1 where it joins none.
     inverse: dict[int, np.ndarray]
 
     def counts(self, channels: Sequence[str]) -> np.ndarray:
         """Summed raw count of ``channels`` at every kept superpixel."""
         per_sample = []
-        for expression, columns, rows in self.sources:
+        for expression, columns, groups, superpixels in self.sources:
             channel_columns = [columns[name] for name in channels]
-            block = np.asarray(expression[np.ix_(rows, channel_columns)], dtype=np.float64)
+            block = groups.sum_rows(expression, superpixels, channel_columns, dtype=np.float64)
             per_sample.append(block.sum(axis=1))
         return np.concatenate(per_sample)
 
@@ -478,11 +478,13 @@ def _off_tissue(
 
     # Only a superpixel listed in the input's own positions can have a count to add; an unlisted
     # one holds zero counts.
-    lookups = [
-        positions_to_rows(
-            load_positions(directory, config, geometry.name), geometry.lattice_shape
-        )
+    groups = [
+        load_row_groups(directory, config, geometry.name)
         for geometry, directory in zip(geometries, directories)
+    ]
+    lookups = [
+        sample_groups.lookup(geometry.lattice_shape)
+        for geometry, sample_groups in zip(geometries, groups)
     ]
     found = [
         np.argwhere(geometry.role_region(role) & ~geometry.tissue_mask & (lookup >= 0))
@@ -508,6 +510,7 @@ def _off_tissue(
         sources.append((
             np.load(directory / "expression.npy", mmap_mode="r"),
             {name: column for column, name in enumerate(names)},
+            groups[sample],
             lookup[mine[:, 0], mine[:, 1]].astype(np.int64),
         ))
     return OffTissue(sources, {scale: values[kept] for scale, values in inverse.items()})
@@ -533,7 +536,7 @@ def add_off_tissue(
         found = _off_tissue(config, geometries, role, indexes, span)
         if found is not None:
             stores[f"{role}_off_tissue"] = found
-            added[role] = int(sum(len(rows) for _, _, rows in found.sources))
+            added[role] = int(sum(len(superpixels) for *_, superpixels in found.sources))
     return added
 
 
